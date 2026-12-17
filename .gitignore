@@ -1,0 +1,5 @@
+rom/
+*.gen
+*.smd
+*.bin
+.DS_Store
