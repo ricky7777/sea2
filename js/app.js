@@ -256,6 +256,21 @@ function remember(g, ch, score, L) {
 // ---------- 右邊面板：整段加注音 ----------
 function lineText(L) { return L.chars.map(c => c.ch).join(''); }
 
+// 遊戲對話框會自動折行：同一段被拆成好幾行。把它們接回一段，遇到句尾標點才換段。
+const ENDS = /[。！？!?」』…：:]$/;
+function paragraphs(lines) {
+  const paras = [];
+  lines.forEach((L, li) => {
+    const p = paras[paras.length - 1], prev = p && lines[p[p.length - 1]];
+    const join = prev && !ENDS.test(lineText(prev))
+      && L.y > prev.y && L.y - (prev.y + prev.h) < prev.h          // 緊接在下一行
+      && Math.abs(L.x - prev.x) < prev.h                           // 左邊對齊
+      && L.h < prev.h * 1.3 && prev.h < L.h * 1.3;                 // 字一樣大
+    if (join) p.push(li); else paras.push([li]);
+  });
+  return paras;
+}
+
 function render() {
   const box = $('lines');
   box.textContent = '';
@@ -263,14 +278,19 @@ function render() {
     box.innerHTML = '<p class="empty">這個畫面沒有找到字。</p>';
     return;
   }
-  current.lines.forEach((L, li) => {
+  current.paras = paragraphs(current.lines);
+  current.paras.forEach(lis => {
+    const refs = lis.flatMap(li => current.lines[li].chars.map((_, ci) => [li, ci]));
+    const pairs = Reading.annotate(refs.map(([li, ci]) => current.lines[li].chars[ci].ch).join(''));
+    let k = 0;
+    lis.forEach(li => { const L = current.lines[li]; L.pairs = pairs.slice(k, k += L.chars.length); });
     const div = document.createElement('div');
     div.className = 'line';
-    const pairs = Reading.annotate(lineText(L));
-    L.pairs = pairs;
     Zhuyin.render(div, pairs);
-    [...div.children].forEach((el, ci) => {
-      if (L.chars[ci] && L.chars[ci].score < 0.6) el.classList.add('unsure');
+    [...div.children].forEach((el, i) => {
+      if (!refs[i]) return;
+      const [li, ci] = refs[i];
+      if (current.lines[li].chars[ci].score < 0.6) el.classList.add('unsure');
       el.addEventListener('click', ev => {
         const r = el.getBoundingClientRect();
         showCard(li, ci, r.left, r.bottom + 6);
@@ -344,7 +364,7 @@ async function showCard(li, ci, px, py) {
   place();
   if (!isHan(c.ch)) return;
 
-  const found = await findWord(L, ci);
+  const found = await findWord(li, ci);
   if (!cardCtx || cardCtx.li !== li || cardCtx.ci !== ci) return;  // 滑鼠已經移走
   if (!found) { $('cardDef').textContent = '字典裡查不到（或是沒有網路）。'; place(); return; }
   const { word, offset, het } = found;
@@ -405,8 +425,12 @@ function cleanBpmf(b) {
   return (b || '').replace(/（[^）]*）/g, '').replace(/\s+/g, ' ').trim().split(' ');
 }
 // 找包含這個字、字典裡有的最長的詞（最多 4 個字）
-async function findWord(L, ci) {
-  const chars = L.chars.map(c => c.ch);
+async function findWord(li0, ci0) {
+  // 用整段來找詞，跨行的詞（像「古代／巨石」）也查得到
+  const lis = (current.paras || [[li0]]).find(p => p.includes(li0)) || [li0];
+  const refs = lis.flatMap(li => current.lines[li].chars.map((c, ci) => ({ li, ci, ch: c.ch, zy: current.lines[li].pairs[ci][1] })));
+  const ci = refs.findIndex(r => r.li === li0 && r.ci === ci0);
+  const chars = refs.map(r => r.ch);
   const cand = [];
   for (let len = 4; len >= 1; len--) for (let st = ci - len + 1; st <= ci; st++) {
     if (st < 0 || st + len > chars.length) continue;
@@ -416,7 +440,7 @@ async function findWord(L, ci) {
   const res = await Promise.all(cand.map(x => lookup(x.word)));
   for (let i = 0; i < cand.length; i++) {
     if (!res[i]) continue;
-    const mine = L.pairs.slice(ci - cand[i].offset, ci - cand[i].offset + [...cand[i].word].length).map(p => p[1]).join(' ');
+    const mine = refs.slice(ci - cand[i].offset, ci - cand[i].offset + [...cand[i].word].length).map(r => r.zy).join(' ');
     const het = res[i].find(h => cleanBpmf(h.bopomofo).join(' ') === mine) || res[i][0];
     return { ...cand[i], het };
   }
