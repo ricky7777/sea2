@@ -47,7 +47,8 @@ function startEmu(blob, name, fromCache) {
     EJS_gameUrl: blob,
     EJS_pathtodata: 'https://cdn.emulatorjs.org/stable/data/',
     EJS_startOnLoaded: !fromCache,   // 從快取開啟時要讓使用者按一下（瀏覽器規定要按過才能出聲）
-    EJS_language: 'zh-CN',
+    EJS_language: 'zh-TW',
+    EJS_paths: { 'zh-TW': new URL('data/ejs-zh-TW.json', location.href).href },  // 模擬器介面用繁體（從官方簡體檔轉的）
     EJS_defaultOptions: { 'save-save-interval': '30' },
     EJS_onGameStart: () => { emuReady = true; $('scanBtn').disabled = false; status('遊戲開始了'); keepControls(); loop(); },
   });
