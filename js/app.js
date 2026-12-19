@@ -115,7 +115,7 @@ function diff(a, b) {
 const SAME = 0.004;
 
 // ---------- 辨識（Web Worker） ----------
-const worker = new Worker('js/ocr-worker.js?v=10');
+const worker = new Worker('js/ocr-worker.js?v=11');
 let reqId = 0; const pending = {};
 worker.onmessage = e => { const p = pending[e.data.id]; delete pending[e.data.id]; p && p(e.data); };
 function ocr(f) {
@@ -215,10 +215,21 @@ function inkMask(f, L) {
   let bgK = 0, best = -1;
   for (const [k, n] of count) if (n > best) { best = n; bgK = k; }
   const bg = [(bgK >> 6 & 7) * 32 + 16, (bgK >> 3 & 7) * 32 + 16, (bgK & 7) * 32 + 16];
+  const far = ([r, g, b]) => Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) > 150;
+  // 字底下有圖時（跟背景差很多的顏色不只一種），只算「最像字的那一種顏色」，不把圖的筆觸當成字
+  let inkK = -1, inkD = -1;
+  if (count.size >= 3) for (const [k, n] of count) {
+    if (k === bgK || n < W * H * 0.03) continue;
+    const c = [(k >> 6 & 7) * 32 + 16, (k >> 3 & 7) * 32 + 16, (k & 7) * 32 + 16];
+    const d = Math.abs(c[0] - bg[0]) + Math.abs(c[1] - bg[1]) + Math.abs(c[2] - bg[2]);
+    if (d > inkD) { inkD = d; inkK = k; }
+  }
+  const isInk = inkK >= 0 && inkD > 150
+    ? ([r, g, b]) => ((r >> 5) << 6 | (g >> 5) << 3 | (b >> 5)) === inkK
+    : far;
   const m = new Uint8Array(W * H), col = new Uint16Array(W);
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
-    const [r, g, b] = px(x0 + x, y0 + y);
-    if (Math.abs(r - bg[0]) + Math.abs(g - bg[1]) + Math.abs(b - bg[2]) > 150) { m[y * W + x] = 1; col[x]++; }
+    if (isInk(px(x0 + x, y0 + y))) { m[y * W + x] = 1; col[x]++; }
   }
   return { x0, y0, W, H, m, col };
 }

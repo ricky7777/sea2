@@ -79,6 +79,44 @@ async function detect(img, W, H, scale) {
   return boxes;
 }
 
+// 字底下有圖（例如角色介紹頁的帆船）：遊戲的字是單一純色、沒有陰影，
+// 所以找出框裡「最像字的顏色」，其他顏色全部抹成背景色，只留最上層的字。
+function textOnly(img, W, H, box) {
+  const x0 = Math.max(0, Math.floor(box.x)), y0 = Math.max(0, Math.floor(box.y));
+  const x1 = Math.min(W, Math.ceil(box.x + box.w)), y1 = Math.min(H, Math.ceil(box.y + box.h));
+  const count = new Map();
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * W + x) * 4, k = img[i] << 16 | img[i + 1] << 8 | img[i + 2];
+    count.set(k, (count.get(k) || 0) + 1);
+  }
+  if (count.size < 3) return null;                     // 只有字跟底色：本來就乾淨
+  const total = (x1 - x0) * (y1 - y0);
+  const rgb = k => [k >> 16 & 255, k >> 8 & 255, k & 255];
+  const dist = (a, b) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) + Math.abs(a[2] - b[2]);
+  let bgK = 0, bn = -1;
+  for (const [k, n] of count) if (n > bn) { bn = n; bgK = k; }
+  const bg = rgb(bgK);
+  let inkK = -1, bd = -1;
+  for (const [k, n] of count) if (k !== bgK && n >= total * 0.03 && dist(rgb(k), bg) > bd) { bd = dist(rgb(k), bg); inkK = k; }
+  if (inkK < 0 || bd < 120) return null;
+  const out = new Uint8ClampedArray(img);
+  for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+    const i = (y * W + x) * 4;
+    if ((img[i] << 16 | img[i + 1] << 8 | img[i + 2]) !== inkK) { out[i] = bg[0]; out[i + 1] = bg[1]; out[i + 2] = bg[2]; }
+  }
+  return out;
+}
+
+async function recognizeBest(img, W, H, box) {
+  const a = await recognize(img, W, H, box);
+  if (a.chars.length && a.chars.every(c => c.score >= 0.95)) return a;   // 很有把握就不用再認一次
+  const clean = textOnly(img, W, H, box);
+  if (!clean) return a;
+  const b = await recognize(clean, W, H, box);
+  const mean = r => r.chars.length ? r.chars.reduce((s, c) => s + c.score, 0) / r.chars.length : 0;
+  return mean(b) > mean(a) ? b : a;
+}
+
 async function recognize(img, W, H, box) {
   const dh = 48, dw = Math.max(16, Math.min(1600, Math.ceil(dh * box.w / box.h)));
   const t = new ort.Tensor('float32', toTensor(img, W, H, box.x, box.y, box.w, box.h, dw, dh), [1, 3, dh, dw]);
@@ -120,7 +158,7 @@ self.onmessage = async (e) => {
     const boxes = await detect(img, W, H, scale);
     const lines = [];
     for (const b of boxes) {
-      const r = await recognize(img, W, H, b);
+      const r = await recognizeBest(img, W, H, b);
       if (r.text) lines.push(r);
     }
     self.postMessage({ id, lines, ms: Math.round(performance.now() - t0) });
