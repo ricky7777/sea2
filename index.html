@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大航海 × 注音小幫手</title>
-<link rel="stylesheet" href="css/app.css?v=7">
+<link rel="stylesheet" href="css/app.css?v=8">
 </head>
 <body>
 <header>
@@ -17,7 +17,6 @@
   <button class="btn ghost small" id="menuBtn">⋯</button>
   <div id="menu" hidden>
     <button id="changeRom">換一個 ROM 檔</button>
-    <button id="voiceBtn">選擇念的聲音</button>
     <button id="exportBtn">匯出辨識資料（給 Claude）</button>
     <button id="clearMem">清除這台電腦記住的修正</button>
   </div>
@@ -35,35 +34,15 @@
   <section id="right">
     <div class="panelHead">
       <span>畫面上的字</span>
-      <button class="btn ghost small" id="speakAll" disabled>🔊 念整段</button>
     </div>
     <div id="lines"><p class="empty">遊戲出現文字時，這裡會顯示加了注音的句子。<br>把滑鼠移到遊戲裡的字上，也會跳出小卡。</p></div>
   </section>
 </main>
 
-<div id="voiceBox" hidden>
-  <h3>選擇念的聲音</h3>
-  <p>挑一個聽起來最自然的。名字有「Google」或「Natural」的通常比較好聽。</p>
-  <select id="voiceSel"></select>
-  <p id="voiceNote"></p>
-  <label>速度
-    <select id="rateSel">
-      <option value="0.7">慢</option>
-      <option value="0.9">普通</option>
-      <option value="1.1">快</option>
-    </select>
-  </label>
-  <div class="row">
-    <button class="btn" id="voiceTry">🔊 試聽</button>
-    <button class="btn ghost" id="voiceClose">好了</button>
-  </div>
-</div>
-
 <div id="card" hidden>
   <div class="cardTop">
     <div id="cardChar" class="zyBig"></div>
     <div class="cardBtns">
-      <button class="btn small" id="cardSpeak">🔊</button>
       <button class="btn ghost small" id="cardFix">這個字不對？</button>
     </div>
   </div>
@@ -77,8 +56,8 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
-<script src="js/zhuyin.js?v=7"></script>
-<script src="js/reading.js?v=7"></script>
-<script src="js/app.js?v=7"></script>
+<script src="js/zhuyin.js?v=8"></script>
+<script src="js/reading.js?v=8"></script>
+<script src="js/app.js?v=8"></script>
 </body>
 </html>

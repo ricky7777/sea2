@@ -115,7 +115,7 @@ function diff(a, b) {
 const SAME = 0.004;
 
 // ---------- 辨識（Web Worker） ----------
-const worker = new Worker('js/ocr-worker.js?v=7');
+const worker = new Worker('js/ocr-worker.js?v=8');
 let reqId = 0; const pending = {};
 worker.onmessage = e => { const p = pending[e.data.id]; delete pending[e.data.id]; p && p(e.data); };
 function ocr(f) {
@@ -261,7 +261,6 @@ function render() {
   box.textContent = '';
   if (!current || !current.lines.length) {
     box.innerHTML = '<p class="empty">這個畫面沒有找到字。</p>';
-    $('speakAll').disabled = true;
     return;
   }
   current.lines.forEach((L, li) => {
@@ -280,10 +279,8 @@ function render() {
     });
     box.appendChild(div);
   });
-  $('speakAll').disabled = false;
 }
 
-$('speakAll').onclick = () => current && speak(current.lines.map(lineText).join('，'));
 
 // ---------- 滑鼠指到遊戲畫面上的字 ----------
 // 遊戲畫面在框裡的實際位置（模擬器會依遊戲比例留黑邊）
@@ -333,7 +330,6 @@ function hideCard() { card.hidden = true; $('fixForm').hidden = true; }
 async function showCard(li, ci, px, py) {
   const L = current.lines[li], c = L.chars[ci], pair = L.pairs[ci];
   cardCtx = { li, ci };
-  card.dataset.say = '';
   Zhuyin.render($('cardChar'), [pair]);
   $('cardWord').textContent = '';
   $('cardDef').textContent = isHan(c.ch) ? '查字典中…' : '';
@@ -350,7 +346,7 @@ async function showCard(li, ci, px, py) {
 
   const found = await findWord(L, ci);
   if (!cardCtx || cardCtx.li !== li || cardCtx.ci !== ci) return;  // 滑鼠已經移走
-  if (!found) { $('cardDef').textContent = '字典裡查不到（或是沒有網路）。'; card.dataset.say = ''; place(); return; }
+  if (!found) { $('cardDef').textContent = '字典裡查不到（或是沒有網路）。'; place(); return; }
   const { word, offset, het } = found;
   const zys = cleanBpmf(het.bopomofo);
   const wordPairs = [...word].map((ch, i) => [ch, zys[i] || '']);
@@ -365,15 +361,9 @@ async function showCard(li, ci, px, py) {
   $('cardDef').textContent = '';
   $('cardDef').appendChild(ol);
   $('cardSrc').textContent = '解釋：教育部《重編國語辭典修訂本》（萌典 moedict.tw）';
-  card.dataset.say = word;
   place();
 }
 
-$('cardSpeak').onclick = () => {
-  if (!cardCtx) return;
-  const L = current.lines[cardCtx.li];
-  speak(card.dataset.say || L.chars[cardCtx.ci].ch);
-};
 
 // ---------- 修正錯字 ----------
 $('cardFix').onclick = () => { $('fixForm').hidden = false; $('fixInput').value = ''; $('fixInput').focus(); };
@@ -432,66 +422,6 @@ async function findWord(L, ci) {
   }
   return null;
 }
-
-// ---------- 念出來 ----------
-// 挑聲音：台灣國語優先、Google／Natural 的聲音優先，避開很像機器人的 eSpeak。
-// 使用者在選單裡選過就用選的。
-function zhVoices() {
-  return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang));
-}
-function voiceScore(v) {
-  let s = 0;
-  if (/TW|Hant/i.test(v.lang)) s += 4; else if (/^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang)) s += 2;
-  if (/Google|Natural|Online/i.test(v.name)) s += 3;
-  if (/espeak/i.test(v.name)) s -= 10;
-  return s;
-}
-function pickVoice() {
-  const vs = zhVoices(), want = localStorage.getItem('sea2.voice');
-  return vs.find(v => v.voiceURI === want) || vs.sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
-}
-function speak(text) {
-  if (!('speechSynthesis' in window)) return;
-  speechSynthesis.cancel();
-  const u = new SpeechSynthesisUtterance(text);
-  const v = pickVoice();
-  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'zh-TW';
-  u.rate = parseFloat(localStorage.getItem('sea2.rate') || '0.9');
-  speechSynthesis.speak(u);
-}
-
-// 選聲音的小視窗
-function fillVoices(tries = 0) {
-  const sel = $('voiceSel'), cur = pickVoice(), all = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
-  sel.textContent = '';
-  // 有些電腦一開始拿不到語音清單，等一下再試
-  if (!all.length && tries < 10) { sel.innerHTML = '<option>正在找語音…</option>'; setTimeout(() => fillVoices(tries + 1), 300); return; }
-  let vs = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a));
-  $('voiceNote').textContent = '';
-  if (!vs.length) {
-    vs = all;  // 找不到中文語音：全部列出來，至少看得到有什麼
-    $('voiceNote').textContent = all.length
-      ? `沒有找到中文語音（共 ${all.length} 個語音）。可以到 ChromeOS 設定 → 無障礙設定 → 文字轉語音，加入中文語音。`
-      : '這台電腦的瀏覽器沒有提供任何語音。';
-  }
-  for (const v of vs) {
-    const o = document.createElement('option');
-    o.value = v.voiceURI; o.textContent = `${v.name}（${v.lang}）`;
-    if (cur && v.voiceURI === cur.voiceURI) o.selected = true;
-    sel.appendChild(o);
-  }
-}
-if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', () => { if (!$('voiceBox').hidden) fillVoices(); });
-$('voiceBtn').onclick = ev => {
-  ev.stopPropagation();
-  $('menu').hidden = true; $('voiceBox').hidden = false;
-  $('rateSel').value = localStorage.getItem('sea2.rate') || '0.9';
-  fillVoices();
-};
-$('voiceSel').onchange = () => localStorage.setItem('sea2.voice', $('voiceSel').value);
-$('rateSel').onchange = () => localStorage.setItem('sea2.rate', $('rateSel').value);
-$('voiceTry').onclick = () => speak('風嘩啦啦吹著，到達海的盡頭。葡萄牙公爵的長子，要去航海了。');
-$('voiceClose').onclick = () => { $('voiceBox').hidden = true; };
 
 // ---------- 選單 ----------
 $('menuBtn').onclick = ev => { $('menu').hidden = !$('menu').hidden; ev.stopPropagation(); };

@@ -48,11 +48,3 @@ p.hint { font-size: 13px; opacity: .7; margin: 8px 2px; }
 #fixInput { width: 3.2em; font-size: 22px; text-align: center; }
 .src { margin-top: 6px; font-size: 11px; color: #888; }
 
-#voiceBox { position: fixed; z-index: 60; top: 70px; right: 14px; width: 380px; background: #fffdf3; color: #222; border-radius: 12px; padding: 14px 16px; box-shadow: 0 10px 30px #000a; font-size: 15px; }
-#voiceBox[hidden] { display: none; }
-#voiceBox h3 { margin: 0 0 6px; font-size: 18px; }
-#voiceBox p { margin: 0 0 10px; color: #555; font-size: 14px; }
-#voiceBox select { font: inherit; font-size: 15px; padding: 4px; }
-#voiceSel { width: 100%; margin-bottom: 10px; }
-#voiceBox .row { display: flex; gap: 8px; margin-top: 12px; }
-#voiceBox .btn.ghost { background: #0000000f; color: #333; }
