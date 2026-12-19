@@ -4,13 +4,14 @@ const $ = id => document.getElementById(id);
 const GAME_NAME = 'daikoukai2';   // 固定名稱：存檔跟著它，不跟 ROM 檔名
 const OCR_SCALE = 2;
 
-// ---------- 小工具：IndexedDB（存 ROM） ----------
+// ---------- 小工具：IndexedDB（存 ROM、辨識紀錄、字典快取；localStorage 只有約 5 MB，放不下） ----------
 const idb = (() => {
-  const open = () => new Promise((res, rej) => {
+  let dbp = null;
+  const open = () => dbp || (dbp = new Promise((res, rej) => {
     const r = indexedDB.open('sea2', 1);
     r.onupgradeneeded = () => r.result.createObjectStore('kv');
-    r.onsuccess = () => res(r.result); r.onerror = () => rej(r.error);
-  });
+    r.onsuccess = () => res(r.result); r.onerror = () => { dbp = null; rej(r.error); };
+  }));
   const tx = async (mode, fn) => {
     const db = await open();
     return new Promise((res, rej) => {
@@ -23,13 +24,49 @@ const idb = (() => {
 
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
-  set(k, v) { localStorage.setItem(k, JSON.stringify(v)); },
+  set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (err) { console.warn('localStorage 存不下', k, err); } },
 };
+
+// 比較大、常常改的資料（辨識紀錄、字典快取）：先改記憶體裡的，1 秒後一次寫進 IndexedDB
+const saveLater = (() => {
+  const timers = {}, getters = {};
+  const write = key => { clearTimeout(timers[key]); delete timers[key];
+    idb.put(key, getters[key]()).catch(err => console.warn('存不進 IndexedDB', key, err)); };
+  // 關網頁或切到別的分頁時，還沒寫的馬上寫
+  const flush = () => Object.keys(timers).forEach(write);
+  addEventListener('pagehide', flush);
+  document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
+  return (key, get) => {
+    getters[key] = get;
+    clearTimeout(timers[key]);
+    timers[key] = setTimeout(() => write(key), 1000);
+  };
+})();
+// 從舊版的 localStorage 搬到 IndexedDB（只做一次）
+async function loadBig(key, def) {
+  let v = await idb.get(key).catch(() => undefined);
+  const old = localStorage.getItem(key);
+  if (old !== null) {
+    if (v === undefined) { try { v = JSON.parse(old); await idb.put(key, v); } catch {} }
+    localStorage.removeItem(key);
+  }
+  return v ?? def;
+}
+
+// ---------- 右側文字大小（暫時可調，確定後再固定） ----------
+{
+  const sel = $('fontSize'), apply = v => { $('lines').style.fontSize = v + 'px'; };
+  sel.value = String(store.get('sea2.fontSize', 34));
+  if (!sel.value) sel.value = '34';
+  apply(sel.value);
+  sel.addEventListener('change', () => { apply(sel.value); store.set('sea2.fontSize', +sel.value); });
+}
 
 // ---------- 狀態 ----------
 let s2t = {}, sharedGlyphs = {};
 let memory = store.get('sea2.glyphs', {});   // 這台電腦修正過的字：hash → 字
-let log = store.get('sea2.log', []);         // 不確定的字，匯出給 Claude 用
+let log = [];                                // 不確定的字，匯出給 Claude 用（IndexedDB 'sea2.log'，開始時載入）
+const saveLog = () => saveLater('sea2.log', () => log);
 let current = null;                          // 最近一次辨識結果
 let busy = false, lastCls = null, ocrCls = null, emuReady = false;
 const status = t => { $('status').textContent = t; };
@@ -45,7 +82,7 @@ function startEmu(blob, name, fromCache) {
     EJS_core: 'segaMD',
     EJS_gameName: GAME_NAME,
     EJS_gameUrl: blob,
-    EJS_pathtodata: 'https://cdn.emulatorjs.org/stable/data/',
+    EJS_pathtodata: 'https://cdn.emulatorjs.org/4.2.3/data/',
     EJS_startOnLoaded: !fromCache,   // 從快取開啟時要讓使用者按一下（瀏覽器規定要按過才能出聲）
     EJS_language: 'zh-TW',
     EJS_paths: { 'zh-TW': new URL('data/ejs-zh-TW.json', location.href).href },  // 模擬器介面用繁體（從官方簡體檔轉的）
@@ -78,10 +115,14 @@ function keepControls() {
 $('rom').addEventListener('change', async e => {
   const f = e.target.files[0];
   if (!f) return;
-  try { await idb.put('rom', { name: f.name, blob: f }); } catch (err) { console.warn('ROM 沒有存起來', err); }
-  startEmu(f, f.name, false);
+  const swapping = !!window.EJS_player;   // 模擬器已經在跑：換 ROM 要等存好再重新整理，不能同時開兩個
+  if (swapping) status('換 ROM 中…');
+  try { await idb.put('rom', { name: f.name, blob: f }); }
+  catch (err) { console.warn('ROM 沒有存起來', err); if (swapping) { status('新的 ROM 存不起來，沒有換'); return; } }
+  if (swapping) location.reload();
+  else startEmu(f, f.name, false);
 });
-$('changeRom').onclick = () => { $('menu').hidden = true; $('rom').click(); $('rom').onchange = () => location.reload(); };
+$('changeRom').onclick = () => { $('menu').hidden = true; $('rom').click(); };
 
 // ---------- 取畫面（遊戲原生解析度） ----------
 async function grab() {
@@ -263,7 +304,7 @@ function remember(g, ch, score, L) {
   if (log.some(e => e.hash === g.hash)) return;
   log.push({ hash: g.hash, guess: ch, score: +score.toFixed(2), line: L.text, rows: g.rows, t: Date.now() });
   if (log.length > 3000) log = log.slice(-3000);
-  store.set('sea2.log', log);
+  saveLog();
 }
 
 // ---------- 右邊面板：整段加注音 ----------
@@ -433,7 +474,7 @@ function applyFix(v) {
     const e = log.find(x => x.hash === c.hash);
     if (e) { e.fixed = v; delete e.wrong; }
     else log.push({ hash: c.hash, guess: c.ch, fixed: v, line: lineText(L), rows: c.rows, t: Date.now() });
-    store.set('sea2.log', log);
+    saveLog();
   }
   c.alts = [c.ch, ...(c.alts || [])].filter(a => a !== v);
   c.ch = v; c.score = 1;
@@ -449,7 +490,7 @@ $('fixReport').onclick = () => {
     const e = log.find(x => x.hash === c.hash);
     const entry = { hash: c.hash, guess: c.ch, wrong: true, alts: c.alts, line: lineText(L), rows: c.rows, t: Date.now() };
     if (e) Object.assign(e, entry); else log.push(entry);
-    store.set('sea2.log', log);
+    saveLog();
   }
   c.score = Math.min(c.score, 0.5);  // 右邊面板用紅色虛線標出來
   render();
@@ -462,7 +503,8 @@ $('fixTyped').onsubmit = ev => {
 };
 
 // ---------- 萌典查詞（有快取） ----------
-const dictCache = store.get('sea2.dict', {});
+let dictCache = {};   // IndexedDB 'sea2.dict'，開始時載入；最多留 DICT_MAX 個詞，太多就丟最舊的
+const DICT_MAX = 5000;
 async function lookup(word) {
   if (word in dictCache) return dictCache[word];
   let v = null;
@@ -475,7 +517,9 @@ async function lookup(word) {
     }
   } catch { return null; }  // 沒網路：不要記成「查不到」
   dictCache[word] = v;
-  try { store.set('sea2.dict', dictCache); } catch { /* 滿了就算了 */ }
+  const ks = Object.keys(dictCache);
+  if (ks.length > DICT_MAX) for (const k of ks.slice(0, ks.length - DICT_MAX)) delete dictCache[k];
+  saveLater('sea2.dict', () => dictCache);
   return v;
 }
 function cleanBpmf(b) {
@@ -522,6 +566,9 @@ $('clearMem').onclick = () => {
 };
 
 // ---------- 開始 ----------
+// 把模型、模擬器存在這台電腦（sw.js）：第二次開起就不用再下載，沒網路也能玩
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(err => console.warn('Service Worker 註冊失敗', err));
+
 (async () => {
   const [a, b] = await Promise.all([
     fetch('data/s2t.json').then(r => r.json()),
@@ -530,6 +577,9 @@ $('clearMem').onclick = () => {
   ]);
   s2t = a; sharedGlyphs = b;
   worker.postMessage({ id: 0, warmup: true });  // 先載入辨識模型
+  [log, dictCache] = await Promise.all([loadBig('sea2.log', []), loadBig('sea2.dict', {})]);
+  // 請瀏覽器不要在空間不夠時自動清掉 ROM、存檔、辨識模型
+  if (navigator.storage && navigator.storage.persist) navigator.storage.persist().catch(() => {});
   try {
     const saved = await idb.get('rom');
     if (saved && saved.blob) startEmu(saved.blob, saved.name, true);

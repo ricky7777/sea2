@@ -46,3 +46,5 @@
 - 取畫面用 `EJS_emulator.gameManager.screenshot()`（原生解析度 PNG，例如 256×224）。WebGL canvas 直接讀會是空白。
 - 本機測試：`/usr/bin/python3 -m http.server`（pyenv 的 python3 壞了），puppeteer-core 接系統 Chrome；EmulatorJS 鍵盤：Enter=Start，Z 可以在遊戲裡確認（其他鍵沒測）。
 - 任何 commit 都不能包含 ROM 或模擬器存檔。
+- `sw.js`（Service Worker）把 `models/` 和固定版本的 CDN 檔（EmulatorJS 4.2.3、onnxruntime-web、pinyin-pro）存在本機，先用存好的；網站自己的檔案先上網拿最新的。**換模型檔但檔名不變時，要把 `sw.js` 的 `MODELS` 版本號加一**，否則會繼續用舊的。
+- 辨識紀錄（`sea2.log`）和萌典快取（`sea2.dict`）存在 IndexedDB（`sea2` → `kv`），不在 localStorage。

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大航海 × 注音小幫手</title>
-<link rel="stylesheet" href="css/app.css?v=10">
+<link rel="stylesheet" href="css/app.css?v=11">
 </head>
 <body>
 <header>
@@ -34,6 +34,14 @@
   <section id="right">
     <div class="panelHead">
       <span>畫面上的字</span>
+      <label class="sizePick">字體大小
+        <select id="fontSize">
+          <option value="18">18</option><option value="20">20</option><option value="22">22</option>
+          <option value="24">24</option><option value="26">26</option><option value="28">28</option>
+          <option value="30">30</option><option value="32">32</option><option value="34">34（原本）</option>
+          <option value="38">38</option><option value="42">42</option>
+        </select>
+      </label>
     </div>
     <div id="lines"><p class="empty">遊戲出現文字時，這裡會顯示加了注音的句子。<br>把滑鼠移到遊戲裡的字上，也會跳出小卡。</p></div>
   </section>
@@ -63,6 +71,6 @@
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
 <script src="js/zhuyin.js?v=10"></script>
 <script src="js/reading.js?v=10"></script>
-<script src="js/app.js?v=11"></script>
+<script src="js/app.js?v=13"></script>
 </body>
 </html>
