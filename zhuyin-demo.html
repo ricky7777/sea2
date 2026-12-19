@@ -1,0 +1,34 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>注音顯示樣式預覽</title>
+<style>
+  body { margin: 0; padding: 24px; background: #10202e; color: #eee; font-family: system-ui, "Noto Sans TC", sans-serif; }
+  h1 { font-size: 20px; font-weight: 600; }
+  .box { background: #f4eccb; color: #222; border-radius: 10px; padding: 16px 24px; margin: 16px 0; max-width: 900px; }
+  .big { font-size: 48px; }
+  .mid { font-size: 34px; }
+  p.note { opacity: .75; font-size: 14px; max-width: 900px; }
+</style>
+<script src="js/zhuyin.js"></script>
+</head>
+<body>
+<h1>注音顯示樣式預覽（遊戲劇情）</h1>
+<p class="note">字的右側是直排注音，聲調在右上，輕聲在上方。注音是程式先產生、再人工校對過的。</p>
+
+<div class="box big" id="a"></div>
+<div class="box big" id="b"></div>
+<div class="box mid" id="c"></div>
+
+<script>
+const lines = {
+  a: '唉:ㄞ ， 被:ㄅㄟˋ 洛:ㄌㄨㄛˋ 克:ㄎㄜˋ 抓:ㄓㄨㄚ 回:ㄏㄨㄟˊ 去:ㄑㄩˋ 的:ㄉㄜ˙ 話:ㄏㄨㄚˋ 又:ㄧㄡˋ 要:ㄧㄠˋ 被:ㄅㄟˋ 說:ㄕㄨㄛ 教:ㄐㄧㄠˋ 了:ㄌㄜ˙ ……',
+  b: '風:ㄈㄥ 嘩:ㄏㄨㄚ 啦:ㄌㄚ 啦:ㄌㄚ 吹:ㄔㄨㄟ 著:ㄓㄜ˙ ～ 到:ㄉㄠˋ 達:ㄉㄚˊ 海:ㄏㄞˇ 的:ㄉㄜ˙ 盡:ㄐㄧㄣˋ 頭:ㄊㄡˊ ～',
+  c: '葡:ㄆㄨˊ 萄:ㄊㄠˊ 牙:ㄧㄚˊ 公:ㄍㄨㄥ 爵:ㄐㄩㄝˊ 萊:ㄌㄞˊ 昂:ㄤˊ · 法:ㄈㄚˇ 雷:ㄌㄟˊ 爾:ㄦˇ 的:ㄉㄜ˙ 長:ㄓㄤˇ 子:ㄗˇ ， 為:ㄨㄟˋ 了:ㄌㄜ˙ 找:ㄓㄠˇ 尋:ㄒㄩㄣˊ 傳:ㄔㄨㄢˊ 說:ㄕㄨㄛ 之:ㄓ 國:ㄍㄨㄛˊ 而:ㄦˊ 周:ㄓㄡ 遊:ㄧㄡˊ 四:ㄙˋ 海:ㄏㄞˇ 的:ㄉㄜ˙ 冒:ㄇㄠˋ 險:ㄒㄧㄢˇ 家:ㄐㄧㄚ 。',
+};
+for (const id in lines) Zhuyin.render(document.getElementById(id), Zhuyin.parse(lines[id]));
+</script>
+</body>
+</html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="zh-Hant-TW">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>大航海 — Chromebook 效能測試</title>
+<style>
+  body { margin: 0; background: #10202e; color: #eee; font-family: system-ui, "Noto Sans TC", sans-serif; }
+  header { padding: 12px 16px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; }
+  #stats { font-family: ui-monospace, monospace; background: #0008; padding: 6px 10px; border-radius: 6px; }
+  .ok { color: #7ee787; } .warn { color: #f2cc60; } .bad { color: #ff7b72; }
+  #game { width: 100%; max-width: 960px; aspect-ratio: 4 / 3; margin: 0 auto; }
+  label.pick { background: #2f81f7; padding: 8px 14px; border-radius: 6px; cursor: pointer; }
+  input[type=file] { display: none; }
+  p.hint { padding: 0 16px; opacity: .8; font-size: 14px; }
+</style>
+</head>
+<body>
+<header>
+  <label class="pick">選擇 ROM 檔<input id="rom" type="file" accept=".md,.bin,.gen,.smd,.zip"></label>
+  <span id="stats">尚未開始</span>
+</header>
+<p class="hint">ROM 只會在這台電腦的瀏覽器裡讀取，不會上傳。測試方式：玩 3～5 分鐘（含航海畫面），觀察右上數字與聲音是否斷斷續續。</p>
+<div id="game"></div>
+
+<script>
+const statsEl = document.getElementById('stats');
+
+document.getElementById('rom').addEventListener('change', (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  e.target.closest('label').style.display = 'none';
+
+  window.EJS_player = '#game';
+  window.EJS_core = 'segaMD';               // Genesis Plus GX
+  window.EJS_gameName = file.name.replace(/\.[^.]+$/, '');
+  window.EJS_gameUrl = file;                // 直接用本機 File 物件，不上傳
+  window.EJS_pathtodata = 'https://cdn.emulatorjs.org/stable/data/';
+  window.EJS_startOnLoaded = true;
+  window.EJS_language = 'zh-CN';
+
+  const s = document.createElement('script');
+  s.src = EJS_pathtodata + 'loader.js';
+  document.body.appendChild(s);
+
+  startMeter();
+});
+
+// 量兩個數字：瀏覽器畫面更新率 (rAF) 與模擬器實際跑的幀數（MD 標準 60）
+function startMeter() {
+  let raf = 0, lastFrame = null, worst = Infinity;
+  (function loop() { raf++; requestAnimationFrame(loop); })();
+  setInterval(() => {
+    let emu = null;
+    try {
+      const gm = window.EJS_emulator && EJS_emulator.gameManager;
+      const n = gm && gm.getFrameNum && gm.getFrameNum();
+      if (typeof n === 'number') { if (lastFrame !== null) emu = n - lastFrame; lastFrame = n; }
+    } catch (_) {}
+    const v = emu ?? raf;
+    if (emu !== null && emu > 0) worst = Math.min(worst, emu);
+    const cls = v >= 57 ? 'ok' : v >= 50 ? 'warn' : 'bad';
+    statsEl.innerHTML =
+      `<span class="${cls}">${emu !== null ? '模擬器' : '畫面'} ${v} fps</span>` +
+      ` ｜ 瀏覽器 ${raf} fps` + (worst !== Infinity ? ` ｜ 最低 ${worst}` : '');
+    raf = 0;
+  }, 1000);
+}
+</script>
+</body>
+</html>
