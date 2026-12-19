@@ -1,5 +1,5 @@
 // 文字辨識 Web Worker：PaddleOCR PP-OCRv5 mobile（繁簡日都認得）（偵測 + 辨識），用 onnxruntime-web 在瀏覽器裡跑。
-// 收到 {id, width, height, data(RGBA)}，回傳 {id, lines:[{x,y,w,h,text,chars:[{ch,x,score}]}], ms}
+// 收到 {id, width, height, data(RGBA)}，回傳 {id, lines:[{x,y,w,h,text,chars:[{ch,x,score,alts}]}], ms}
 // 座標都是輸入影像（遊戲原生解析度）的座標。
 importScripts('https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/ort.min.js');
 ort.env.wasm.wasmPaths = 'https://cdn.jsdelivr.net/npm/onnxruntime-web@1.20.1/dist/';
@@ -94,8 +94,17 @@ async function recognize(img, W, H, box) {
     else cur = null;
     prev = best;
   }
+  // 每個字的候選字：這個字佔的幾格裡，每個字元出現過的最高分，取前幾名（修正錯字時讓人用點的）
+  const altsOf = c => {
+    const best = new Map();
+    for (let t2 = c.t0; t2 <= c.t1; t2++) for (let k = 1; k < C; k++) {
+      const v = p[t2 * C + k];
+      if (v > 0.001 && k !== c.k && v > (best.get(k) || 0)) best.set(k, v);
+    }
+    return [...best].sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k]) => keys[k]).filter(ch => ch && ch !== ' ');
+  };
   const step = box.w / T;
-  const list = chars.map(c => ({ ch: keys[c.k] ?? '', x: box.x + ((c.t0 + c.t1) / 2 + 0.5) * step, score: c.s }))
+  const list = chars.map(c => ({ ch: keys[c.k] ?? '', x: box.x + ((c.t0 + c.t1) / 2 + 0.5) * step, score: c.s, alts: altsOf(c) }))
                     .filter(c => c.ch !== ' ');
   return { ...box, text: list.map(c => c.ch).join(''), chars: list };
 }

@@ -115,7 +115,7 @@ function diff(a, b) {
 const SAME = 0.004;
 
 // ---------- 辨識（Web Worker） ----------
-const worker = new Worker('js/ocr-worker.js?v=8');
+const worker = new Worker('js/ocr-worker.js?v=10');
 let reqId = 0; const pending = {};
 worker.onmessage = e => { const p = pending[e.data.id]; delete pending[e.data.id]; p && p(e.data); };
 function ocr(f) {
@@ -193,7 +193,9 @@ function postprocess(lines, f) {
       const known = g && (memory[g.hash] || sharedGlyphs[g.hash]);
       if (known) ch = known;
       if (!known && c.score < 0.6 && g) remember(g, ch, c.score, L);
-      return { ch, x0, x1, score: known ? 1 : c.score, hash: g && g.hash };
+      // 候選字：模擬器的第一名（如果被修正蓋掉）＋辨識的其他名次，轉成繁體、去掉重複
+      const alts = [...new Set([s2t[c.ch] || c.ch, ...(c.alts || []).map(a => s2t[a] || a)])].filter(a => a !== ch);
+      return { ch, x0, x1, score: known ? 1 : c.score, hash: g && g.hash, rows: g && g.rows, alts };
     });
     out.push({ x: L.x, y: L.y, w: L.w, h: L.h, chars });
   }
@@ -386,22 +388,66 @@ async function showCard(li, ci, px, py) {
 
 
 // ---------- 修正錯字 ----------
-$('cardFix').onclick = () => { $('fixForm').hidden = false; $('fixInput').value = ''; $('fixInput').focus(); };
-$('fixForm').onsubmit = ev => {
-  ev.preventDefault();
-  const v = [...$('fixInput').value.trim()][0];
+// Chromebook 不一定有注音輸入法：先給候選字用點的，都不對就「先回報」，最後才是自己打字。
+function clampCard() {
+  const r = card.getBoundingClientRect();
+  if (r.bottom > innerHeight - 8) card.style.top = Math.max(8, innerHeight - r.height - 8) + 'px';
+}
+$('cardFix').onclick = () => {
+  if (!cardCtx) return;
+  const c = current.lines[cardCtx.li].chars[cardCtx.ci];
+  const box = $('fixAlts');
+  box.textContent = '';
+  (c.alts || []).slice(0, 6).forEach(a => {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'altBtn';
+    Zhuyin.render(b, Reading.annotate(a));
+    b.onclick = () => applyFix(a);
+    box.appendChild(b);
+  });
+  $('fixAltsHint').textContent = box.children.length ? '是哪一個字？點一下：' : '電腦猜不出別的字。';
+  $('fixInput').value = '';
+  $('fixMsg').textContent = '';
+  $('fixForm').hidden = false;
+  clampCard();
+};
+
+function applyFix(v) {
   if (!v || !cardCtx) return;
   const L = current.lines[cardCtx.li], c = L.chars[cardCtx.ci];
   if (c.hash) {
     memory[c.hash] = v;
     store.set('sea2.glyphs', memory);
     const e = log.find(x => x.hash === c.hash);
-    if (e) e.fixed = v; else log.push({ hash: c.hash, guess: c.ch, fixed: v, line: lineText(L), t: Date.now() });
+    if (e) { e.fixed = v; delete e.wrong; }
+    else log.push({ hash: c.hash, guess: c.ch, fixed: v, line: lineText(L), rows: c.rows, t: Date.now() });
     store.set('sea2.log', log);
   }
+  c.alts = [c.ch, ...(c.alts || [])].filter(a => a !== v);
   c.ch = v; c.score = 1;
   render();
   showCard(cardCtx.li, cardCtx.ci, parseFloat(card.style.left), parseFloat(card.style.top));
+}
+
+// 不知道正確的字：只記下「這個字錯了」，連同整句和字形，匯出後讓 Claude 從上下文推
+$('fixReport').onclick = () => {
+  if (!cardCtx) return;
+  const L = current.lines[cardCtx.li], c = L.chars[cardCtx.ci];
+  if (c.hash) {
+    const e = log.find(x => x.hash === c.hash);
+    const entry = { hash: c.hash, guess: c.ch, wrong: true, alts: c.alts, line: lineText(L), rows: c.rows, t: Date.now() };
+    if (e) Object.assign(e, entry); else log.push(entry);
+    store.set('sea2.log', log);
+  }
+  c.score = Math.min(c.score, 0.5);  // 右邊面板用紅色虛線標出來
+  render();
+  $('fixMsg').textContent = '✅ 記下來了，謝謝！之後會修好。';
+};
+
+$('fixTyped').onsubmit = ev => {
+  ev.preventDefault();
+  applyFix([...$('fixInput').value.trim()][0]);
 };
 
 // ---------- 萌典查詞（有快取） ----------

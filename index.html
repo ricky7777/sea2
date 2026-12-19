@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>大航海 × 注音小幫手</title>
-<link rel="stylesheet" href="css/app.css?v=9">
+<link rel="stylesheet" href="css/app.css?v=10">
 </head>
 <body>
 <header>
@@ -48,16 +48,21 @@
   </div>
   <div id="cardWord"></div>
   <div id="cardDef"></div>
-  <form id="fixForm" hidden>
-    正確的字：<input id="fixInput" maxlength="2" autocomplete="off">
-    <button class="btn small" type="submit">好</button>
-  </form>
+  <div id="fixForm" hidden>
+    <div class="fixHint" id="fixAltsHint"></div>
+    <div id="fixAlts"></div>
+    <button class="btn small" type="button" id="fixReport">都不是，先回報</button>
+    <div id="fixMsg"></div>
+    <form id="fixTyped">或自己打字：<input id="fixInput" maxlength="2" autocomplete="off">
+      <button class="btn small ghost" type="submit">好</button>
+    </form>
+  </div>
   <div class="src" id="cardSrc"></div>
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/pinyin-pro@3.29.5/dist/index.js"></script>
-<script src="js/zhuyin.js?v=9"></script>
-<script src="js/reading.js?v=9"></script>
-<script src="js/app.js?v=9"></script>
+<script src="js/zhuyin.js?v=10"></script>
+<script src="js/reading.js?v=10"></script>
+<script src="js/app.js?v=10"></script>
 </body>
 </html>
