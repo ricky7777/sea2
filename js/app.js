@@ -115,7 +115,7 @@ function diff(a, b) {
 const SAME = 0.004;
 
 // ---------- 辨識（Web Worker） ----------
-const worker = new Worker('js/ocr-worker.js');
+const worker = new Worker('js/ocr-worker.js?v=7');
 let reqId = 0; const pending = {};
 worker.onmessage = e => { const p = pending[e.data.id]; delete pending[e.data.id]; p && p(e.data); };
 function ocr(f) {
@@ -461,11 +461,19 @@ function speak(text) {
 }
 
 // 選聲音的小視窗
-function fillVoices() {
-  const sel = $('voiceSel'), cur = pickVoice();
+function fillVoices(tries = 0) {
+  const sel = $('voiceSel'), cur = pickVoice(), all = 'speechSynthesis' in window ? speechSynthesis.getVoices() : [];
   sel.textContent = '';
-  const vs = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a));
-  if (!vs.length) { sel.innerHTML = '<option>這台電腦沒有中文語音</option>'; return; }
+  // 有些電腦一開始拿不到語音清單，等一下再試
+  if (!all.length && tries < 10) { sel.innerHTML = '<option>正在找語音…</option>'; setTimeout(() => fillVoices(tries + 1), 300); return; }
+  let vs = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a));
+  $('voiceNote').textContent = '';
+  if (!vs.length) {
+    vs = all;  // 找不到中文語音：全部列出來，至少看得到有什麼
+    $('voiceNote').textContent = all.length
+      ? `沒有找到中文語音（共 ${all.length} 個語音）。可以到 ChromeOS 設定 → 無障礙設定 → 文字轉語音，加入中文語音。`
+      : '這台電腦的瀏覽器沒有提供任何語音。';
+  }
   for (const v of vs) {
     const o = document.createElement('option');
     o.value = v.voiceURI; o.textContent = `${v.name}（${v.lang}）`;
@@ -474,7 +482,12 @@ function fillVoices() {
   }
 }
 if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', () => { if (!$('voiceBox').hidden) fillVoices(); });
-$('voiceBtn').onclick = () => { $('menu').hidden = true; $('voiceBox').hidden = false; $('rateSel').value = localStorage.getItem('sea2.rate') || '0.9'; fillVoices(); };
+$('voiceBtn').onclick = ev => {
+  ev.stopPropagation();
+  $('menu').hidden = true; $('voiceBox').hidden = false;
+  $('rateSel').value = localStorage.getItem('sea2.rate') || '0.9';
+  fillVoices();
+};
 $('voiceSel').onchange = () => localStorage.setItem('sea2.voice', $('voiceSel').value);
 $('rateSel').onchange = () => localStorage.setItem('sea2.rate', $('rateSel').value);
 $('voiceTry').onclick = () => speak('風嘩啦啦吹著，到達海的盡頭。葡萄牙公爵的長子，要去航海了。');
