@@ -49,11 +49,29 @@ function startEmu(blob, name, fromCache) {
     EJS_startOnLoaded: !fromCache,   // 從快取開啟時要讓使用者按一下（瀏覽器規定要按過才能出聲）
     EJS_language: 'zh-CN',
     EJS_defaultOptions: { 'save-save-interval': '30' },
-    EJS_onGameStart: () => { emuReady = true; $('scanBtn').disabled = false; status('遊戲開始了'); loop(); },
+    EJS_onGameStart: () => { emuReady = true; $('scanBtn').disabled = false; status('遊戲開始了'); keepControls(); loop(); },
   });
+  // 手把／按鍵設定：自己再備份一份，下次開機當成預設值
+  const savedControls = store.get('sea2.controls', null);
+  if (savedControls) window.EJS_defaultControls = savedControls;
   const s = document.createElement('script');
   s.src = EJS_pathtodata + 'loader.js';
   document.body.appendChild(s);
+}
+
+// 每 3 秒檢查一次按鍵設定有沒有改，有改就存起來；關網頁前也存一次
+function keepControls() {
+  const save = () => {
+    try {
+      const c = window.EJS_emulator && EJS_emulator.controls;
+      if (!c) return;
+      const j = JSON.stringify(c);
+      if (j !== localStorage.getItem('sea2.controls')) localStorage.setItem('sea2.controls', j);
+    } catch (err) { console.warn(err); }
+  };
+  setInterval(save, 3000);
+  addEventListener('pagehide', save);
+  document.addEventListener('visibilitychange', save);
 }
 
 $('rom').addEventListener('change', async e => {
@@ -430,7 +448,7 @@ function speak(text) {
 $('menuBtn').onclick = ev => { $('menu').hidden = !$('menu').hidden; ev.stopPropagation(); };
 document.addEventListener('click', ev => { if (!$('menu').contains(ev.target)) $('menu').hidden = true; });
 $('exportBtn').onclick = () => {
-  const data = { app: 'sea2', exportedAt: new Date().toISOString(), fixes: memory, glyphs: log };
+  const data = { app: 'sea2', exportedAt: new Date().toISOString(), controls: store.get('sea2.controls', null), fixes: memory, glyphs: log };
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: 'application/json' }));
   a.download = `sea2-辨識資料-${new Date().toISOString().slice(0, 10)}.json`;
