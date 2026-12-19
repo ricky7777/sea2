@@ -17,6 +17,7 @@
   <button class="btn ghost small" id="menuBtn">⋯</button>
   <div id="menu" hidden>
     <button id="changeRom">換一個 ROM 檔</button>
+    <button id="voiceBtn">選擇念的聲音</button>
     <button id="exportBtn">匯出辨識資料（給 Claude）</button>
     <button id="clearMem">清除這台電腦記住的修正</button>
   </div>
@@ -39,6 +40,23 @@
     <div id="lines"><p class="empty">遊戲出現文字時，這裡會顯示加了注音的句子。<br>把滑鼠移到遊戲裡的字上，也會跳出小卡。</p></div>
   </section>
 </main>
+
+<div id="voiceBox" hidden>
+  <h3>選擇念的聲音</h3>
+  <p>挑一個聽起來最自然的。名字有「Google」或「Natural」的通常比較好聽。</p>
+  <select id="voiceSel"></select>
+  <label>速度
+    <select id="rateSel">
+      <option value="0.7">慢</option>
+      <option value="0.9">普通</option>
+      <option value="1.1">快</option>
+    </select>
+  </label>
+  <div class="row">
+    <button class="btn" id="voiceTry">🔊 試聽</button>
+    <button class="btn ghost" id="voiceClose">好了</button>
+  </div>
+</div>
 
 <div id="card" hidden>
   <div class="cardTop">

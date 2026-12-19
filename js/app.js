@@ -434,16 +434,51 @@ async function findWord(L, ci) {
 }
 
 // ---------- 念出來 ----------
+// 挑聲音：台灣國語優先、Google／Natural 的聲音優先，避開很像機器人的 eSpeak。
+// 使用者在選單裡選過就用選的。
+function zhVoices() {
+  return speechSynthesis.getVoices().filter(v => /^(zh|cmn|yue)/i.test(v.lang));
+}
+function voiceScore(v) {
+  let s = 0;
+  if (/TW|Hant/i.test(v.lang)) s += 4; else if (/^(zh|cmn)/i.test(v.lang) && !/HK|yue/i.test(v.lang)) s += 2;
+  if (/Google|Natural|Online/i.test(v.name)) s += 3;
+  if (/espeak/i.test(v.name)) s -= 10;
+  return s;
+}
+function pickVoice() {
+  const vs = zhVoices(), want = localStorage.getItem('sea2.voice');
+  return vs.find(v => v.voiceURI === want) || vs.sort((a, b) => voiceScore(b) - voiceScore(a))[0] || null;
+}
 function speak(text) {
   if (!('speechSynthesis' in window)) return;
   speechSynthesis.cancel();
   const u = new SpeechSynthesisUtterance(text);
-  u.lang = 'zh-TW';
-  const v = speechSynthesis.getVoices().find(v => v.lang === 'zh-TW') || speechSynthesis.getVoices().find(v => /^zh/.test(v.lang));
-  if (v) u.voice = v;
-  u.rate = 0.85;
+  const v = pickVoice();
+  if (v) { u.voice = v; u.lang = v.lang; } else u.lang = 'zh-TW';
+  u.rate = parseFloat(localStorage.getItem('sea2.rate') || '0.9');
   speechSynthesis.speak(u);
 }
+
+// 選聲音的小視窗
+function fillVoices() {
+  const sel = $('voiceSel'), cur = pickVoice();
+  sel.textContent = '';
+  const vs = zhVoices().sort((a, b) => voiceScore(b) - voiceScore(a));
+  if (!vs.length) { sel.innerHTML = '<option>這台電腦沒有中文語音</option>'; return; }
+  for (const v of vs) {
+    const o = document.createElement('option');
+    o.value = v.voiceURI; o.textContent = `${v.name}（${v.lang}）`;
+    if (cur && v.voiceURI === cur.voiceURI) o.selected = true;
+    sel.appendChild(o);
+  }
+}
+if ('speechSynthesis' in window) speechSynthesis.addEventListener('voiceschanged', () => { if (!$('voiceBox').hidden) fillVoices(); });
+$('voiceBtn').onclick = () => { $('menu').hidden = true; $('voiceBox').hidden = false; $('rateSel').value = localStorage.getItem('sea2.rate') || '0.9'; fillVoices(); };
+$('voiceSel').onchange = () => localStorage.setItem('sea2.voice', $('voiceSel').value);
+$('rateSel').onchange = () => localStorage.setItem('sea2.rate', $('rateSel').value);
+$('voiceTry').onclick = () => speak('風嘩啦啦吹著，到達海的盡頭。葡萄牙公爵的長子，要去航海了。');
+$('voiceClose').onclick = () => { $('voiceBox').hidden = true; };
 
 // ---------- 選單 ----------
 $('menuBtn').onclick = ev => { $('menu').hidden = !$('menu').hidden; ev.stopPropagation(); };
